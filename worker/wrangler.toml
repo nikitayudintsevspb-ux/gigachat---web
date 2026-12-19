@@ -1,0 +1,7 @@
+name = "gigachat-web-proxy"
+main = "worker.js"
+compatibility_date = "2024-10-01"
+
+[vars]
+# После публикации сайта укажи origin, например https://USERNAME.github.io
+ALLOWED_ORIGIN = "*"
