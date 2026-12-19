@@ -1,5 +1,5 @@
 (function(){
-var API_URL = "https://purple-art-f14c.nikita-yudintsev-spb.workers.dev";
+     const API_URL = "https://gigachat-proxy-urh9.onrender.com/";
 var KEY="gigachat_web_chats_v1",chats=[],currentId=null,busy=false;
 var msg=document.getElementById("messages"),input=document.getElementById("messageInput"),form=document.getElementById("messageForm"),sendBtn=document.getElementById("sendButton"),status=document.getElementById("status"),panel=document.getElementById("historyPanel"),list=document.getElementById("chatList");
 function id(){return String(new Date().getTime())+String(Math.floor(Math.random()*9999))}
