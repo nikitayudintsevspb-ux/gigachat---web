@@ -1,8 +1,54 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black"><meta name="theme-color" content="#111722"><title>GigaChat Web</title><link rel="stylesheet" href="style.css"></head>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#111722"><title>GigaChat Web</title><link rel="stylesheet" href="style.css">
+</head>
 <body>
-<header class="topbar"><button id="menuButton" type="button">☰</button><b><i>G</i> GigaChat</b><button id="newChatButton" type="button">＋ Новый чат</button></header>
-<aside id="historyPanel"><b>История чатов</b><div id="chatList"></div><button id="clearHistoryButton" type="button">Очистить историю</button></aside>
-<main><div id="messages"><section class="welcome"><i>G</i><h1>Привет!</h1><p>Я GigaChat. Чем могу помочь?</p></section></div>
-<footer><div id="status"></div><form id="messageForm"><textarea id="messageInput" rows="1" placeholder="Напиши сообщение..."></textarea><div id="modeSwitch"><button type="button" id="briefMode" class="mode active">Кратко</button><button type="button" id="reasonMode" class="mode">Пересказ</button></div><button id="sendButton" type="submit" aria-label="Отправить">➤</button></form><small>Ответы создаются GigaChat</small></footer></main>
-<script src="app.js"></script></body></html>
+<header class="topbar">
+  <div class="top-left">
+    <button id="menuButton" class="icon-button" type="button" aria-label="Открыть меню">☰</button>
+    <button id="settingsButton" class="icon-button" type="button" aria-label="Настройки">⚙</button>
+  </div>
+  <b class="brand"><i>G</i> GigaChat</b>
+  <button id="newChatButton" type="button">＋ <span data-i18n="newChat">Новый чат</span></button>
+</header>
+<aside id="historyPanel">
+  <section class="history-section">
+    <b data-i18n="history">История чатов</b>
+    <div id="chatList"></div>
+  </section>
+  <section id="settingsPanel" class="settings-section" hidden>
+    <b data-i18n="settings">Настройки</b>
+    <label><span data-i18n="language">Язык интерфейса</span>
+      <select id="languageSelect"><option value="ru">Русский</option><option value="en">English</option></select>
+    </label>
+    <label><span data-i18n="accent">Акцентный цвет</span><input id="accentColor" type="color" value="#8fb8f5"></label>
+    <label><span data-i18n="wallpaper">Фоновое изображение (URL)</span>
+      <input id="wallpaperInput" type="url" placeholder="https://example.com/image.jpg">
+    </label>
+    <div class="settings-actions">
+      <button id="applyWallpaper" type="button" data-i18n="apply">Применить фон</button>
+      <button id="removeWallpaper" type="button" data-i18n="remove">Убрать фон</button>
+    </div>
+  </section>
+  <button id="clearHistoryButton" type="button" data-i18n="clear">Очистить историю</button>
+</aside>
+<main>
+  <div id="messages"><section class="welcome"><i>G</i><h1>Привет!</h1><p>Я GigaChat. Чем могу помочь?</p></section></div>
+  <footer>
+    <div id="status"></div>
+    <form id="messageForm">
+      <textarea id="messageInput" rows="1" placeholder="Напиши сообщение..." data-i18n-placeholder="placeholder"></textarea>
+      <div id="modeSwitch">
+        <button type="button" id="briefMode" class="mode active" data-i18n="brief">Кратко</button>
+        <button type="button" id="reasonMode" class="mode" data-i18n="reason">Рассуждение</button>
+      </div>
+      <button id="sendButton" type="submit" aria-label="Отправить">➤</button>
+    </form>
+    <small data-i18n="footer">Ответы создаются GigaChat</small>
+  </footer>
+</main>
+<script src="app.js"></script>
+</body></html>
