@@ -17,8 +17,8 @@ var list=document.getElementById("chatList");
 var menuButton=document.getElementById("menuButton");
 var settingsScreen=document.getElementById("settingsScreen");
 var wallpaperLayer=document.getElementById("wallpaperLayer");
-var historyCloseTimer=null,revealTimer=null,activeTypingElement=null,typingResizeFrame=null,typingSettleTimer=null;
-var shouldAutoFollow=true,manualScrollIntent=0,touchLastY=null;
+var historyCloseTimer=null,revealTimer=null,activeTypingElement=null,typingResizeFrame=null,typingSettleTimer=null,typingBlurTimer=null;
+var shouldAutoFollow=true,manualScrollIntent=0,touchLastY=null,scrollHoldUntil=0,lastScrollTop=window.scrollY||0;
 
 var translations={
  ru:{back:"Назад",newChat:"Новый чат",history:"История чатов",settings:"Настройки",language:"Язык интерфейса",accent:"Акцентный цвет",gradientStart:"Первый цвет градиента",gradientEnd:"Второй цвет градиента",animation:"Режим анимации",animLow:"Минимальный (для слабых устройств)",animMax:"Максимальный",gallery:"Фоновое изображение из галереи",chooseImage:"Выбрать изображение",noFile:"Файл не выбран",imageSelected:"Изображение выбрано",opacity:"Прозрачность фона",remove:"Убрать фон",clear:"Очистить историю",brief:"Кратко",reason:"Рассуждение",placeholder:"Напиши сообщение...",footer:"Ответы создаются GigaChat",welcome:"Привет!",welcomeText:"Я GigaChat. Чем могу помочь?",empty:"Новый диалог",confirm:"Удалить всю историю на этом устройстве?",delete:"Удалить чат",status:"GigaChat печатает…",badImage:"Не удалось открыть это изображение",saveError:"Не удалось сохранить настройки на этом устройстве"},
@@ -93,12 +93,16 @@ function stopReveal(){
  if(revealTimer!==null){clearTimeout(revealTimer);revealTimer=null}
  if(typingResizeFrame!==null){cancelAnimationFrame(typingResizeFrame);typingResizeFrame=null}
  if(typingSettleTimer!==null){clearTimeout(typingSettleTimer);typingSettleTimer=null}
+ if(typingBlurTimer!==null){clearTimeout(typingBlurTimer);typingBlurTimer=null}
+ if(activeTypingElement)activeTypingElement.classList.remove("growth-blur");
  activeTypingElement=null;
 }
-function scrollToBottom(){
+function scrollToBottom(force){
+ if(!force&&(!shouldAutoFollow||Date.now()<scrollHoldUntil))return;
  var root=document.scrollingElement||document.documentElement;
- var target=Math.max(root.scrollHeight,document.body.scrollHeight);
- if(Math.abs((window.scrollY+window.innerHeight)-target)>2)window.scrollTo(0,target);
+ var target=Math.max(root.scrollHeight,document.body.scrollHeight)-window.innerHeight;
+ target=Math.max(0,target);
+ if(Math.abs((window.scrollY||root.scrollTop)-target)>2)window.scrollTo(0,target);
 }
 function syncMenuState(){var open=panel.classList.contains("open");menuButton.setAttribute("aria-expanded",String(open));menuButton.classList.toggle("is-active",open)}
 
@@ -208,6 +212,10 @@ function startReveal(bubble,text){
    if(target>lastBubbleHeight){
     lastBubbleHeight=target;
     bubble.style.height=target+"px";
+    // A very light blur pulse happens only when a new text line appears, not on every word.
+    bubble.classList.add("growth-blur");
+    if(typingBlurTimer!==null)clearTimeout(typingBlurTimer);
+    typingBlurTimer=setTimeout(function(){bubble.classList.remove("growth-blur");typingBlurTimer=null},170);
     if(shouldAutoFollow)requestAnimationFrame(function(){if(shouldAutoFollow)scrollToBottom()});
    }
   }
@@ -226,7 +234,8 @@ function startReveal(bubble,text){
   var settle=function(){
    if(activeTypingElement!==bubble)return;
    bubble.style.height="auto";
-   bubble.classList.remove("typing-message");
+   bubble.classList.remove("typing-message","growth-blur");
+   if(typingBlurTimer!==null){clearTimeout(typingBlurTimer);typingBlurTimer=null}
    activeTypingElement=null;revealTimer=null;typingSettleTimer=null;
    if(shouldAutoFollow)scrollToBottom();
   };
@@ -381,7 +390,7 @@ list.addEventListener("click",function(event){
 });
 input.onkeydown=function(event){if(event.key==="Enter"&&!event.shiftKey){event.preventDefault();send(input.value)}};
 window.addEventListener("wheel",function(event){
- if(event.deltaY<-1){shouldAutoFollow=false;manualScrollIntent=-1}
+ if(event.deltaY<-1){shouldAutoFollow=false;manualScrollIntent=-1;scrollHoldUntil=Date.now()+1100}
  else if(event.deltaY>1)manualScrollIntent=1;
 },{passive:true});
 window.addEventListener("touchstart",function(event){
@@ -393,7 +402,8 @@ window.addEventListener("touchmove",function(event){
  var y=event.touches[0].clientY;
  if(touchLastY!==null){
   var delta=y-touchLastY;
-  if(delta>2){shouldAutoFollow=false;manualScrollIntent=-1}
+  // A downward finger movement means the reader is moving back through the chat.
+  if(delta>2){shouldAutoFollow=false;manualScrollIntent=-1;scrollHoldUntil=Date.now()+1400}
   else if(delta<-2)manualScrollIntent=1;
  }
  touchLastY=y;
@@ -401,10 +411,13 @@ window.addEventListener("touchmove",function(event){
 window.addEventListener("touchend",function(){touchLastY=null},{passive:true});
 window.addEventListener("scroll",function(){
  var root=document.scrollingElement||document.documentElement;
- var distance=root.scrollHeight-(window.scrollY+window.innerHeight);
- if(manualScrollIntent<0)shouldAutoFollow=false;
- else if(distance<120)shouldAutoFollow=true;
- else if(manualScrollIntent>0)shouldAutoFollow=false;
+ var top=window.scrollY||root.scrollTop||0;
+ var distance=Math.max(0,root.scrollHeight-(top+window.innerHeight));
+ var movedUp=top<lastScrollTop-1;
+ if(manualScrollIntent<0||movedUp){shouldAutoFollow=false;scrollHoldUntil=Math.max(scrollHoldUntil,Date.now()+900)}
+ else if(distance<84&&Date.now()>=scrollHoldUntil)shouldAutoFollow=true;
+ else if(manualScrollIntent>0&&distance>=84)shouldAutoFollow=false;
+ lastScrollTop=top;
  manualScrollIntent=0;
 },{passive:true});
 
@@ -412,8 +425,34 @@ try{chats=JSON.parse(localStorage.getItem(KEY)||"[]");if(!Array.isArray(chats))c
 if(!chats.length){var first={id:id(),title:t("empty"),messages:[]};chats.push(first);currentId=first.id;save()}
 else currentId=chats[0].id;
 applySettings();syncMenuState();
-if(window.visualViewport){
- var syncViewport=function(){var viewport=window.visualViewport;document.querySelector("footer").style.bottom=Math.max(0,innerHeight-(viewport.height+viewport.offsetTop))+"px"};
- visualViewport.addEventListener("resize",syncViewport);visualViewport.addEventListener("scroll",syncViewport);syncViewport();
+var composerFooter=document.querySelector("footer");
+function syncComposerViewport(){
+ var viewport=window.visualViewport;
+ if(!viewport){composerFooter.style.bottom="0px";return}
+ var viewportDifference=Math.max(0,window.innerHeight-viewport.height);
+ var keyboardOpen=document.activeElement===input&&viewportDifference>120;
+ var bottomInset;
+ if(keyboardOpen){
+  // With the keyboard open, include the viewport's vertical offset so the composer stays above it.
+  bottomInset=Math.max(0,viewportDifference-Math.max(0,viewport.offsetTop));
+  document.body.classList.add("keyboard-open");
+ }else{
+  // Safari's collapsing browser bars change the visual height. Follow that resize,
+  // but do not chase visualViewport.scroll during momentum scrolling.
+  bottomInset=Math.min(viewportDifference,100);
+  document.body.classList.remove("keyboard-open");
+ }
+ composerFooter.style.bottom=bottomInset+"px";
 }
+input.addEventListener("focus",function(){requestAnimationFrame(syncComposerViewport)});
+input.addEventListener("blur",syncComposerViewport);
+window.addEventListener("resize",syncComposerViewport,{passive:true});
+if(window.visualViewport){
+ visualViewport.addEventListener("resize",syncComposerViewport,{passive:true});
+ // Only the keyboard case needs offset tracking while the visual viewport itself scrolls.
+ visualViewport.addEventListener("scroll",function(){
+  if(document.activeElement===input&&window.innerHeight-visualViewport.height>120)syncComposerViewport();
+ },{passive:true});
+}
+syncComposerViewport();
 })();
