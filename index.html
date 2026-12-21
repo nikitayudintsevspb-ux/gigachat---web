@@ -27,11 +27,16 @@
   <section class="settings-section">
    <label><span data-i18n="language">Язык интерфейса</span><select id="languageSelect"><option value="ru">Русский</option><option value="en">English</option></select></label>
    <label><span data-i18n="accent">Акцентный цвет</span><input id="accentColor" type="color" value="#8fb8f5"></label>
+   <label><span data-i18n="gradientStart">Первый цвет градиента</span><input id="gradientStartColor" type="color" value="#182131"></label>
+   <label><span data-i18n="gradientEnd">Второй цвет градиента</span><input id="gradientEndColor" type="color" value="#1c1b30"></label>
    <label><span data-i18n="animation">Уровень анимаций</span><select id="animationSelect"><option value="low">Низкий</option><option value="medium">Средний</option><option value="max">Максимальный</option></select></label>
-   <label><span data-i18n="gallery">Фоновое изображение из галереи</span><input id="wallpaperFile" type="file" accept="image/*"></label>
-   <label><span data-i18n="wallpaper">Фоновое изображение (URL)</span><input id="wallpaperInput" type="url" placeholder="https://example.com/image.jpg" inputmode="url"></label>
+   <div class="wallpaper-upload">
+    <span class="wallpaper-upload-title" data-i18n="gallery">Фоновое изображение из галереи</span>
+    <label class="file-picker"><span data-i18n="chooseImage">Выбрать изображение</span><input id="wallpaperFile" type="file" accept="image/*"></label>
+    <span id="wallpaperFileName" class="wallpaper-file-name" data-i18n="noFile">Файл не выбран</span>
+   </div>
    <label class="range-setting"><span><span data-i18n="opacity">Прозрачность фона</span><output id="wallpaperOpacityValue" for="wallpaperOpacity">72%</output></span><input id="wallpaperOpacity" type="range" min="0" max="100" step="1" value="72"></label>
-   <div class="settings-actions"><button id="applyWallpaper" type="button" data-i18n="apply">Применить фон</button><button id="removeWallpaper" type="button" data-i18n="remove">Убрать фон</button></div>
+   <div class="settings-actions"><button id="removeWallpaper" type="button" data-i18n="remove">Убрать фон</button></div>
   </section>
  </div>
 </section>
