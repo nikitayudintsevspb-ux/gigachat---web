@@ -2,6 +2,10 @@
 "use strict";
 
 var API_URL="https://gigachat-proxy-urh9.onrender.com";
+var SUPABASE_URL="https://kbgqehhgltqzfgjwaqeh.supabase.co";
+var SUPABASE_PUBLISHABLE_KEY="sb_publishable_JndOxaPEndQ-SrHFnQfMCw_44EprVDu";
+var supabaseClient=(window.supabase&&window.supabase.createClient)?window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY):null;
+var signedInUser=null,cloudSaveTimer=null,recoveryMode=false;
 var KEY="gigachat_web_chats_v1";
 var SETTINGS_KEY="gigachat_web_settings_v1";
 var defaults={language:"ru",accent:"#8fb8f5",gradientStart:"#182131",gradientEnd:"#1c1b30",wallpaperData:"",wallpaperOpacity:72,animation:"max"};
@@ -87,7 +91,14 @@ function applySettings(){
 }
 
 function id(){return String(Date.now())+String(Math.floor(Math.random()*9999))}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(chats))}catch(e){setStatus(settings.language==="en"?"Could not save chat history":"Не удалось сохранить историю")}}
+function save(){
+ try{localStorage.setItem(KEY,JSON.stringify(chats))}
+ catch(e){setStatus(settings.language==="en"?"Could not save chat history":"Не удалось сохранить историю")}
+ if(signedInUser&&supabaseClient){
+  if(cloudSaveTimer!==null)clearTimeout(cloudSaveTimer);
+  cloudSaveTimer=setTimeout(function(){syncChatsToCloud()},900);
+ }
+}
 function current(){return chats.find(function(chat){return chat.id===currentId})||null}
 function stopReveal(){
  if(revealTimer!==null){clearTimeout(revealTimer);revealTimer=null}
@@ -290,6 +301,185 @@ function send(text){
  xhr.send(JSON.stringify({messages:requestMessages}));
 }
 
+
+var accountScreen=document.getElementById("accountScreen");
+var accountButton=document.getElementById("accountButton");
+var accountStatus=document.getElementById("accountStatus");
+var signedOutPanel=document.getElementById("accountSignedOut");
+var signedInPanel=document.getElementById("accountSignedIn");
+var recoveryPanel=document.getElementById("accountRecovery");
+var authEmail=document.getElementById("authEmail");
+var authPassword=document.getElementById("authPassword");
+var displayNameInput=document.getElementById("authDisplayName");
+var profileNameInput=document.getElementById("profileDisplayName");
+
+function accountMessage(message){accountStatus.textContent=message||""}
+function showAccount(){
+ if(!settingsScreen.hidden)closeSettings();
+ if(panel.classList.contains("open"))closeHistory();
+ accountScreen.hidden=false;accountScreen.classList.remove("closing");
+ requestAnimationFrame(function(){accountScreen.classList.add("open")});
+ accountMessage("");
+}
+function closeAccount(){
+ if(accountScreen.hidden)return;
+ accountScreen.classList.remove("open");accountScreen.classList.add("closing");
+ setTimeout(function(){accountScreen.hidden=true;accountScreen.classList.remove("closing")},300);
+}
+function refreshAccountUI(){
+ var active=!!signedInUser;
+ signedOutPanel.hidden=active||recoveryMode;
+ signedInPanel.hidden=!active||recoveryMode;
+ recoveryPanel.hidden=!recoveryMode;
+ accountButton.textContent=active?(settings.language==="en"?"Account":"Аккаунт"):(settings.language==="en"?"Sign in":"Войти");
+ if(active){
+  document.getElementById("accountUserEmail").textContent=signedInUser.email||"";
+  profileNameInput.value=(signedInUser.user_metadata&&signedInUser.user_metadata.display_name)||"";
+  document.getElementById("accountDescription").textContent=settings.language==="en"?"Your chats can now be synchronized with your account.":"Аккаунт подключён. Переписки могут синхронизироваться с облаком.";
+ }else{
+  document.getElementById("accountDescription").textContent=settings.language==="en"?"Sign in or create an account to save and sync your chats.":"Войди или создай аккаунт, чтобы сохранять переписки и синхронизировать их.";
+ }
+}
+function cloudError(error){
+ var message=(error&&error.message)||String(error||"Unknown error");
+ accountMessage(message);
+ setStatus((settings.language==="en"?"Cloud sync error: ":"Ошибка облачной синхронизации: ")+message);
+}
+async function deleteCloudChat(cloudId){
+ if(!supabaseClient||!signedInUser||!cloudId)return;
+ var result=await supabaseClient.from("chats").delete().eq("id",cloudId);
+ if(result.error)cloudError(result.error);
+}
+async function syncChatsToCloud(){
+ if(!supabaseClient||!signedInUser)return;
+ for(var i=0;i<chats.length;i++){
+  var chat=chats[i];
+  try{
+   if(!chat.cloudId){
+    var inserted=await supabaseClient.from("chats").insert({user_id:signedInUser.id,title:chat.title||t("empty")}).select("id").single();
+    if(inserted.error)throw inserted.error;
+    chat.cloudId=inserted.data.id;
+    saveLocalOnly();
+   }else{
+    var updated=await supabaseClient.from("chats").update({title:chat.title||t("empty")}).eq("id",chat.cloudId);
+    if(updated.error)throw updated.error;
+   }
+   var removed=await supabaseClient.from("messages").delete().eq("chat_id",chat.cloudId);
+   if(removed.error)throw removed.error;
+   if(chat.messages&&chat.messages.length){
+    var rows=chat.messages.map(function(message){
+     return {chat_id:chat.cloudId,role:message.role==="assistant"?"assistant":"user",content:String(message.content||"")};
+    });
+    var added=await supabaseClient.from("messages").insert(rows);
+    if(added.error)throw added.error;
+   }
+  }catch(error){cloudError(error);return}
+ }
+ accountMessage(settings.language==="en"?"Chats synchronized.":"Переписки синхронизированы.");
+}
+function saveLocalOnly(){
+ try{localStorage.setItem(KEY,JSON.stringify(chats))}catch(error){}
+}
+async function loadCloudChats(){
+ if(!supabaseClient||!signedInUser)return;
+ accountMessage(settings.language==="en"?"Loading cloud chats…":"Загружаю облачные чаты…");
+ var chatResult=await supabaseClient.from("chats").select("id,title,created_at,updated_at").order("updated_at",{ascending:false});
+ if(chatResult.error){cloudError(chatResult.error);return}
+ var cloudRows=chatResult.data||[];
+ var messageResult;
+ if(cloudRows.length){
+  messageResult=await supabaseClient.from("messages").select("chat_id,role,content,created_at").in("chat_id",cloudRows.map(function(row){return row.id})).order("created_at",{ascending:true});
+  if(messageResult.error){cloudError(messageResult.error);return}
+ }
+ var localByCloud={};
+ chats.forEach(function(chat){if(chat.cloudId)localByCloud[chat.cloudId]=chat});
+ var merged=cloudRows.map(function(row){
+  var local=localByCloud[row.id];
+  var messages=(messageResult&&messageResult.data||[]).filter(function(m){return m.chat_id===row.id}).map(function(m){return {role:m.role,content:m.content}});
+  return {id:local?local.id:row.id,cloudId:row.id,title:row.title||t("empty"),messages:messages};
+ });
+ // Keep guest-only chats and migrate them after loading the account's existing history.
+ var guestChats=chats.filter(function(chat){return !chat.cloudId});
+ chats=merged.concat(guestChats);
+ if(!chats.length){var fresh={id:id(),title:t("empty"),messages:[]};chats.push(fresh)}
+ currentId=chats[0].id;saveLocalOnly();render();
+ if(guestChats.length)await syncChatsToCloud();
+ accountMessage(settings.language==="en"?"Cloud history loaded.":"Облачная история загружена.");
+}
+async function handleAuthSession(session){
+ signedInUser=session&&session.user?session.user:null;
+ refreshAccountUI();
+ if(signedInUser)await loadCloudChats();
+}
+async function initAccounts(){
+ if(!supabaseClient){
+  accountMessage("Не удалось загрузить библиотеку авторизации. Проверь подключение к интернету.");
+  accountButton.disabled=true;return;
+ }
+ var sessionResult=await supabaseClient.auth.getSession();
+ if(sessionResult.error){cloudError(sessionResult.error);return}
+ await handleAuthSession(sessionResult.data.session);
+ supabaseClient.auth.onAuthStateChange(function(event,session){
+  if(event==="PASSWORD_RECOVERY"){
+   recoveryMode=true;
+   showAccount();
+   refreshAccountUI();
+   accountMessage("Введи новый пароль для аккаунта.");
+  }
+  setTimeout(function(){handleAuthSession(session)},0);
+ });
+}
+document.getElementById("accountButton").onclick=showAccount;
+document.getElementById("closeAccountButton").onclick=closeAccount;
+document.getElementById("signUpButton").onclick=async function(){
+ var email=authEmail.value.trim(),password=authPassword.value,displayName=displayNameInput.value.trim();
+ if(!email||password.length<8){accountMessage("Укажи email и пароль не короче 8 символов.");return}
+ accountMessage("Создаю аккаунт…");
+ var result=await supabaseClient.auth.signUp({email:email,password:password,options:{data:{display_name:displayName},emailRedirectTo:location.origin+location.pathname}});
+ if(result.error){cloudError(result.error);return}
+ if(result.data.session){await handleAuthSession(result.data.session);accountMessage("Аккаунт создан. Ты вошёл в систему.")}
+ else accountMessage("Письмо для подтверждения отправлено на "+email+". Подтверди адрес, затем войди.");
+};
+document.getElementById("signInButton").onclick=async function(){
+ var email=authEmail.value.trim(),password=authPassword.value;
+ if(!email||!password){accountMessage("Введи email и пароль.");return}
+ accountMessage("Выполняю вход…");
+ var result=await supabaseClient.auth.signInWithPassword({email:email,password:password});
+ if(result.error){cloudError(result.error);return}
+ await handleAuthSession(result.data.session);accountMessage("Вход выполнен.");
+};
+document.getElementById("resetPasswordButton").onclick=async function(){
+ var email=authEmail.value.trim();
+ if(!email){accountMessage("Сначала введи email.");return}
+ var result=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});
+ if(result.error){cloudError(result.error);return}
+ accountMessage("Если аккаунт с таким адресом существует, письмо для восстановления отправлено.");
+};
+document.getElementById("signOutButton").onclick=async function(){
+ var result=await supabaseClient.auth.signOut();
+ if(result.error){cloudError(result.error);return}
+ signedInUser=null;refreshAccountUI();accountMessage("Ты вышел. Локальная история осталась на этом устройстве.");
+};
+document.getElementById("updatePasswordButton").onclick=async function(){
+ var newPassword=document.getElementById("recoveryPassword").value;
+ if(newPassword.length<8){accountMessage("Пароль должен содержать не менее 8 символов.");return}
+ var result=await supabaseClient.auth.updateUser({password:newPassword});
+ if(result.error){cloudError(result.error);return}
+ recoveryMode=false;document.getElementById("recoveryPassword").value="";
+ await handleAuthSession(result.data);accountMessage("Пароль обновлён.");
+};
+document.getElementById("saveProfileButton").onclick=async function(){
+ if(!signedInUser)return;
+ var name=profileNameInput.value.trim();
+ var updated=await supabaseClient.auth.updateUser({data:{display_name:name}});
+ if(updated.error){cloudError(updated.error);return}
+ var profile=await supabaseClient.from("profiles").upsert({id:signedInUser.id,display_name:name}).select().single();
+ if(profile.error){cloudError(profile.error);return}
+ signedInUser=updated.data.user;refreshAccountUI();accountMessage("Профиль сохранён.");
+};
+document.addEventListener("keydown",function(event){if(event.key==="Escape"&&!accountScreen.hidden)closeAccount()});
+initAccounts();
+
 form.onsubmit=function(event){event.preventDefault();send(input.value);return false};
 document.getElementById("newChatButton").onclick=create;
 document.getElementById("briefMode").onclick=function(){answerMode="brief";document.getElementById("briefMode").className="mode active";document.getElementById("reasonMode").className="mode"};
@@ -353,7 +543,7 @@ function processWallpaperFile(file){
  reader.readAsDataURL(file);
 }
 
-document.getElementById("languageSelect").onchange=function(){settings.language=this.value;saveSettings();applySettings()};
+document.getElementById("languageSelect").onchange=function(){settings.language=this.value;saveSettings();applySettings();refreshAccountUI()};
 document.getElementById("accentColor").oninput=function(){settings.accent=this.value;saveSettings();document.documentElement.style.setProperty("--accent",settings.accent);document.documentElement.style.setProperty("--accent-soft",hexRgba(settings.accent,.18))};
 document.getElementById("gradientStartColor").oninput=function(){settings.gradientStart=this.value;document.documentElement.style.setProperty("--gradient-start",settings.gradientStart);saveSettings()};
 document.getElementById("gradientEndColor").oninput=function(){settings.gradientEnd=this.value;document.documentElement.style.setProperty("--gradient-end",settings.gradientEnd);saveSettings()};
@@ -373,7 +563,7 @@ document.getElementById("removeWallpaper").onclick=function(){
  document.getElementById("wallpaperFileName").textContent=t("noFile");setStatus("");
 };
 document.getElementById("clearHistoryButton").onclick=function(){
- if(confirm(t("confirm"))){chats=[];create()}
+ if(confirm(t("confirm"))){chats.forEach(function(chat){if(chat.cloudId)deleteCloudChat(chat.cloudId)});chats=[];create()}
 };
 
 list.addEventListener("click",function(event){
