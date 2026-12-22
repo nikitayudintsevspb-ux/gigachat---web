@@ -1,29 +1,79 @@
-A    <label id="displayNameLabel">Имя (необязательно)<input id="authDisplayName" type="text" autocomplete="nickname" maxlength="60" placeholder="Как к тебе обращаться"></label>
+Пароль
+     <input id="authPassword" type="password" autocomplete="current-password" minlength="8" placeholder="Не менее 8 символов">
+    </label>
+
+    <label id="displayNameLabel">
+     Имя (необязательно)
+     <input id="authDisplayName" type="text" autocomplete="nickname" maxlength="60" placeholder="Как к тебе обращаться">
+    </label>
+
     <div class="settings-actions account-actions">
      <button id="signInButton" type="button">Войти</button>
      <button id="signUpButton" type="button">Создать аккаунт</button>
     </div>
+
     <button id="resetPasswordButton" class="text-action" type="button">Забыли пароль?</button>
    </div>
+
    <div id="accountRecovery" hidden>
-    <label>Новый пароль<input id="recoveryPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Не менее 8 символов"></label>
-    <div class="settings-actions"><button id="updatePasswordButton" type="button">Сохранить новый пароль</button></div>
+    <label>
+     Новый пароль
+     <input id="recoveryPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Не менее 8 символов">
+    </label>
+
+    <div class="settings-actions">
+     <button id="updatePasswordButton" type="button">Сохранить новый пароль</button>
+    </div>
    </div>
+
    <div id="accountSignedIn" hidden>
     <p id="accountUserEmail" class="account-email"></p>
-    <label>Имя профиля<input id="profileDisplayName" type="text" maxlength="60" placeholder="Имя"></label>
-    <div class="settings-actions"><button id="saveProfileButton" type="button">Сохранить профиль</button><button id="signOutButton" type="button">Выйти</button></div>
+
+    <label>
+     Имя профиля
+     <input id="profileDisplayName" type="text" maxlength="60" placeholder="Имя">
+    </label>
+
+    <div class="settings-actions">
+     <button id="saveProfileButton" type="button">Сохранить профиль</button>
+     <button id="signOutButton" type="button">Выйти</button>
+    </div>
    </div>
+
    <p id="accountStatus" class="account-status" role="status" aria-live="polite"></p>
   </section>
  </div>
 </section>
-\n<main><div id="messages" aria-live="polite"><section class="welcome"><i>G</i><h1>Привет!</h1><p>Я GigaChat. Чем могу помочь?</p></section></div>
-<footer><div id="status" role="status"></div><form id="messageForm">
- <textarea id="messageInput" rows="1" placeholder="Напиши сообщение..." data-i18n-placeholder="placeholder"></textarea>
- <div id="modeSwitch"><button type="button" id="briefMode" class="mode active" data-i18n="brief">Кратко</button><button type="button" id="reasonMode" class="mode" data-i18n="reason">Рассуждение</button></div>
- <button id="sendButton" type="submit" aria-label="Отправить">➤</button>
-</form><small data-i18n="footer">Ответы создаются GigaChat</small></footer></main>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>\n<script src="app.js"></script>
+
+<main>
+ <div id="messages" aria-live="polite">
+  <section class="welcome">
+   <i>G</i>
+   <h1>Привет!</h1>
+   <p>Я GigaChat. Чем могу помочь?</p>
+  </section>
+ </div>
+
+ <footer>
+  <div id="status" role="status"></div>
+
+  <form id="messageForm">
+   <textarea id="messageInput" rows="1" placeholder="Напиши сообщение..." data-i18n-placeholder="placeholder"></textarea>
+
+   <div id="modeSwitch">
+    <button type="button" id="briefMode" class="mode active" data-i18n="brief">Кратко</button>
+    <button type="button" id="reasonMode" class="mode" data-i18n="reason">Рассуждение</button>
+   </div>
+
+   <button id="sendButton" type="submit" aria-label="Отправить">➤</button>
+  </form>
+
+  <small data-i18n="footer">Ответы создаются GigaChat</small>
+ </footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="app.js"></script>
+
 </body>
 </html>
