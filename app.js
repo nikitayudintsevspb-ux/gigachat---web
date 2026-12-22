@@ -7,6 +7,11 @@ var SETTINGS_KEY="gigachat_web_settings_v1";
 var defaults={language:"ru",accent:"#8fb8f5",gradientStart:"#182131",gradientEnd:"#1c1b30",wallpaperData:"",wallpaperOpacity:72,animation:"max"};
 var settings=loadSettings();
 var chats=[],currentId=null,busy=false,answerMode="brief";
+var PROVIDER_KEY="gigachat_web_provider_v1";
+var GEMINI_PROXY_PATH="/gemini"; // на прокси (Render/Worker) прокидывай запрос в Gemini API
+var provider=localStorage.getItem(PROVIDER_KEY)==="gemini"?"gemini":"gigachat";
+var pendingImage=null; // {base64,mimeType,dataUrl,name}
+var lastAuthHandledUserId=null;
 var msg=document.getElementById("messages");
 var input=document.getElementById("messageInput");
 var form=document.getElementById("messageForm");
@@ -261,28 +266,73 @@ function busySet(value){busy=value;sendBtn.disabled=value;input.disabled=value}
 
 function send(text){
  var chat=current();
- if(!chat||busy||!text.trim())return;
- chat.messages.push({role:"user",content:text});
- if(chat.title===t("empty"))chat.title=text.substring(0,30);
+ var trimmed=String(text||"").trim();
+ var hasImage=provider==="gemini"&&!!pendingImage;
+ if(!chat||busy||(!trimmed&&!hasImage))return;
+
+ var promptText=trimmed||(settings.language==="en"?"What is in this image?":"Что изображено на картинке?");
+ var imageSnapshot=hasImage?{base64:pendingImage.base64,mimeType:pendingImage.mimeType,name:pendingImage.name}:null;
+ var userRecord=imageSnapshot
+  ?{role:"user",content:promptText,hasImage:true,imageName:imageSnapshot.name,provider:provider}
+  :{role:"user",content:promptText,provider:provider};
+
+ chat.messages.push(userRecord);
+ if(chat.title===t("empty"))chat.title=promptText.substring(0,30);
+ clearPendingImage();
  save();render("user");input.value="";busySet(true);setStatus(t("status"));
+
+ var windowLimit=provider==="gemini"?10:20;
+ var systemPrompt="Отвечай обычным читаемым текстом без LaTeX и Markdown. Используй Unicode для математических символов. Отвечай на "+(settings.language==="en"?"английском":"русском")+" языке. "+(answerMode==="brief"?"Отвечай кратко и по существу.":"Дай понятное, последовательное и подробное объяснение. Не показывай скрытые внутренние рассуждения.");
+ var requestMessages=chat.messages.slice(-windowLimit).map(function(m){
+  return {role:m.role==="assistant"?"assistant":"user",content:String(m.content||"")};
+ });
+ requestMessages.unshift({role:"system",content:systemPrompt});
+
+ var endpoint=provider==="gemini"?(API_URL+GEMINI_PROXY_PATH):(API_URL+"/");
+ var payload=provider==="gemini"
+  ?{provider:"gemini",mode:answerMode,messages:requestMessages,image:imageSnapshot}
+  :{provider:"gigachat",mode:answerMode,messages:requestMessages};
+
  var xhr=new XMLHttpRequest();
- xhr.open("POST",API_URL+"/",true);xhr.setRequestHeader("Content-Type","application/json");xhr.timeout=70000;
+ xhr.open("POST",endpoint,true);
+ xhr.setRequestHeader("Content-Type","application/json");
+ xhr.timeout=70000;
  xhr.onreadystatechange=function(){
   if(xhr.readyState!==4)return;
   busySet(false);
   if(xhr.status>=200&&xhr.status<300){
    try{
-    var data=JSON.parse(xhr.responseText);if(!data.reply)throw Error("empty reply");
-    chat.messages.push({role:"assistant",content:cleanText(data.reply)});save();
+    var data=JSON.parse(xhr.responseText);
+    var reply=data.reply||data.text||"";
+    if(!reply)throw Error("empty reply");
+    chat.messages.push({role:"assistant",content:cleanText(reply),provider:provider});
+    save();
     if(currentId===chat.id)render("assistant");
     setStatus("");
-   }catch(error){setStatus(settings.language==="en"?"Could not read the answer":"Ошибка чтения ответа")}
+   }catch(error){
+    setStatus(settings.language==="en"?"Could not read the answer":"Ошибка чтения ответа");
+   }
   }else{
    var message="Ошибка соединения: "+xhr.status;
-   try{message=JSON.parse(xhr.responseText).error||message}catch(error){}
+   try{
+    var errData=JSON.parse(xhr.responseText);
+    message=errData.error||errData.message||message;
+   }catch(error){}
    setStatus(message);
   }
  };
+ xhr.ontimeout=function(){
+  busySet(false);
+  setStatus(settings.language==="en"?"Request timed out":"Истекло время ожидания");
+ };
+ xhr.onerror=function(){
+  busySet(false);
+  setStatus(provider==="gemini"
+   ?(settings.language==="en"?"Could not connect to Gemini":"Не удалось подключиться к Gemini")
+   :(settings.language==="en"?"Could not connect to GigaChat":"Не удалось подключиться к GigaChat"));
+ };
+ xhr.send(JSON.stringify(payload));
+}
  xhr.ontimeout=function(){busySet(false);setStatus(settings.language==="en"?"Request timed out":"Истекло время ожидания")};
  xhr.onerror=function(){busySet(false);setStatus(settings.language==="en"?"Could not connect to GigaChat":"Не удалось подключиться к GigaChat")};
  var requestMessages=chat.messages.slice(-20);
@@ -456,3 +506,88 @@ if(window.visualViewport){
 }
 syncComposerViewport();
 })();
+var brandSwitcher=document.getElementById("brandSwitcher");
+var brandName=document.getElementById("brandName");
+var providerMenu=document.getElementById("providerMenu");
+var attachImageButton=document.getElementById("attachImageButton");
+var geminiImageInput=document.getElementById("geminiImageInput");
+var imagePreviewBar=document.getElementById("imagePreviewBar");
+
+function clearPendingImage(){
+ pendingImage=null;
+ if(geminiImageInput)geminiImageInput.value="";
+ if(imagePreviewBar){imagePreviewBar.hidden=true;imagePreviewBar.innerHTML=""}
+}
+function renderImagePreview(){
+ if(!imagePreviewBar)return;
+ if(!pendingImage){clearPendingImage();return}
+ imagePreviewBar.hidden=false;
+ imagePreviewBar.innerHTML="";
+ var img=document.createElement("img");img.src=pendingImage.dataUrl;img.alt=pendingImage.name;
+ var label=document.createElement("span");label.textContent=pendingImage.name;label.style.fontSize="13px";label.style.overflow="hidden";label.style.textOverflow="ellipsis";label.style.whiteSpace="nowrap";
+ var rm=document.createElement("button");rm.type="button";rm.className="image-preview-remove";rm.textContent="×";rm.onclick=clearPendingImage;
+ imagePreviewBar.appendChild(img);imagePreviewBar.appendChild(label);imagePreviewBar.appendChild(rm);
+}
+function syncProviderUI(){
+ var isGemini=provider==="gemini";
+ if(brandName)brandName.textContent=isGemini?"Gemini":"GigaChat";
+ if(brandSwitcher)brandSwitcher.setAttribute("aria-expanded",String(!providerMenu||providerMenu.hidden?false:true));
+ if(attachImageButton)attachImageButton.hidden=!isGemini;
+ if(!isGemini)clearPendingImage();
+ if(providerMenu){
+  providerMenu.querySelectorAll("[data-provider]").forEach(function(btn){
+   var active=btn.dataset.provider===provider;
+   btn.classList.toggle("active",active);
+   btn.setAttribute("aria-checked",String(active));
+  });
+ }
+}
+if(brandSwitcher&&providerMenu){
+ brandSwitcher.onclick=function(e){
+  e.stopPropagation();
+  var nextHidden=!providerMenu.hidden;
+  providerMenu.hidden=nextHidden;
+  brandSwitcher.setAttribute("aria-expanded",String(!nextHidden));
+ };
+ providerMenu.querySelectorAll("[data-provider]").forEach(function(btn){
+  btn.onclick=function(){
+   provider=btn.dataset.provider==="gemini"?"gemini":"gigachat";
+   try{localStorage.setItem(PROVIDER_KEY,provider)}catch(err){}
+   providerMenu.hidden=true;
+   syncProviderUI();
+  };
+ });
+ document.addEventListener("click",function(e){
+  if(!providerMenu.hidden&&!e.target.closest(".brand-switcher")){
+   providerMenu.hidden=true;
+   brandSwitcher.setAttribute("aria-expanded","false");
+  }
+ });
+}
+if(attachImageButton&&geminiImageInput){
+ attachImageButton.onclick=function(){geminiImageInput.click()};
+ geminiImageInput.onchange=function(){
+  var file=this.files&&this.files[0];
+  if(!file)return;
+  if(!/^image\//i.test(file.type)){setStatus(t("badImage"));this.value="";return}
+  var reader=new FileReader();
+  reader.onload=function(){
+   var img=new Image();
+   img.onload=function(){
+    var maxSide=1024,scale=Math.min(1,maxSide/Math.max(img.naturalWidth,img.naturalHeight));
+    var canvas=document.createElement("canvas");
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    var ctx=canvas.getContext("2d");
+    if(!ctx){setStatus(t("badImage"));return}
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    var dataUrl=canvas.toDataURL("image/jpeg",.82);
+    pendingImage={dataUrl:dataUrl,base64:dataUrl.split(",")[1]||"",mimeType:"image/jpeg",name:file.name||"photo.jpg"};
+    renderImagePreview();setStatus("");
+   };
+   img.onerror=function(){setStatus(t("badImage"))};
+   img.src=String(reader.result);
+  };
+  reader.readAsDataURL(file);
+ };
+}

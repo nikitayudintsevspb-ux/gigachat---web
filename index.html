@@ -14,7 +14,13 @@
   <button id="menuButton" class="icon-button" type="button" aria-label="История чатов" aria-expanded="false">☰</button>
   <button id="settingsButton" class="icon-button" type="button" aria-label="Настройки">⚙</button>
  </div>
- <b class="brand"><i>G</i> GigaChat</b>
+ <div class="brand-switcher">
+  <button id="brandSwitcher" class="brand" type="button" aria-expanded="false" aria-haspopup="menu"><i>G</i><span id="brandName">GigaChat</span> ▾</button>
+  <div id="providerMenu" class="provider-menu" role="menu" hidden>
+   <button type="button" role="menuitemradio" data-provider="gigachat" aria-checked="true">GigaChat</button>
+   <button type="button" role="menuitemradio" data-provider="gemini" aria-checked="false">Gemini</button>
+  </div>
+ </div>
  <button id="newChatButton" type="button">＋ <span data-i18n="newChat">Новый чат</span></button>
 </header>
 <aside id="historyPanel" aria-label="История чатов">
@@ -41,11 +47,21 @@
  </div>
 </section>
 <main><div id="messages" aria-live="polite"><section class="welcome"><i>G</i><h1>Привет!</h1><p>Я GigaChat. Чем могу помочь?</p></section></div>
-<footer><div id="status" role="status"></div><form id="messageForm">
- <textarea id="messageInput" rows="1" placeholder="Напиши сообщение..." data-i18n-placeholder="placeholder"></textarea>
- <div id="modeSwitch"><button type="button" id="briefMode" class="mode active" data-i18n="brief">Кратко</button><button type="button" id="reasonMode" class="mode" data-i18n="reason">Рассуждение</button></div>
- <button id="sendButton" type="submit" aria-label="Отправить">➤</button>
-</form><small data-i18n="footer">Ответы создаются GigaChat</small></footer></main>
+<footer>
+ <div id="status" role="status"></div>
+ <div id="imagePreviewBar" class="image-preview-bar" hidden></div>
+ <form id="messageForm">
+  <textarea id="messageInput" rows="1" placeholder="Напиши сообщение..." data-i18n-placeholder="placeholder"></textarea>
+  <div id="modeSwitch">
+   <button type="button" id="briefMode" class="mode active" data-i18n="brief">Кратко</button>
+   <button type="button" id="reasonMode" class="mode" data-i18n="reason">Рассуждение</button>
+   <button type="button" id="attachImageButton" class="mode attach-btn" aria-label="Прикрепить фото" hidden>＋</button>
+   <input id="geminiImageInput" type="file" accept="image/*" hidden>
+  </div>
+  <button id="sendButton" type="submit" aria-label="Отправить">➤</button>
+ </form>
+ <small data-i18n="footer">Ответы создаются GigaChat</small>
+</footer>
 <script src="app.js"></script>
 </body>
 </html>
