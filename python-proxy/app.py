@@ -79,7 +79,7 @@ def chat():
                     "Authorization": "Bearer " + token,
                 },
                 json={
-                    "model": "GigaChat",
+                    "model": "GigaChat-2",
                     "messages": data["messages"],
                     "temperature": 0.7,
                     "max_tokens": 1000,
