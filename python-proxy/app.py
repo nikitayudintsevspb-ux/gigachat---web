@@ -7,7 +7,7 @@ app = Flask(__name__)
 
 ALLOWED_ORIGIN = "https://nikitayudintsevspb-ux.github.io"
 OAUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
-CHAT_URL = "https://gigachat.devices.sberbank.ru/api/v1/chat/completions"
+CHAT_URL = "https://api.giga.chat/v1/chat/completions"
 
 CERT_PATH = os.path.join(
     os.path.dirname(__file__),
