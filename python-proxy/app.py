@@ -6,6 +6,7 @@ from flask import Flask, request, jsonify
 app = Flask(__name__)
 
 ALLOWED_ORIGIN = "https://nikitayudintsevspb-ux.github.io"
+
 OAUTH_URL = "https://ngw.devices.sberbank.ru:9443/api/v2/oauth"
 CHAT_URL = "https://api.giga.chat/v1/chat/completions"
 
@@ -16,30 +17,31 @@ CERT_PATH = os.path.join(
 
 
 def get_token(key):
-    last_error = ""
+    response = requests.post(
+        OAUTH_URL,
+        data="scope=GIGACHAT_API_PERS",
+        headers={
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Accept": "application/json",
+            "RqUID": str(uuid.uuid4()),
+            "Authorization": f"Basic {key}",
+        },
+        verify=CERT_PATH,
+        timeout=30,
+    )
 
-    for scheme in ("Basic", "Bearer"):
-        response = requests.post(
-            OAUTH_URL,
-            data="scope=GIGACHAT_API_PERS",
-            headers={
-                "Content-Type": "application/x-www-form-urlencoded",
-                "Accept": "application/json",
-                "RqUID": str(uuid.uuid4()),
-                "Authorization": f"{scheme} {key}",
-            },
-            verify=CERT_PATH,
-            timeout=30,
+    if not response.ok:
+        raise Exception(
+            f"OAuth HTTP {response.status_code}: "
+            f"{response.text[:1000]}"
         )
 
-        if response.status_code == 200:
-            token = response.json().get("access_token")
-            if token:
-                return token
+    token = response.json().get("access_token")
 
-        last_error = f"HTTP {response.status_code}: {response.text[:300]}"
+    if not token:
+        raise Exception("OAuth response does not contain access_token")
 
-    raise Exception("OAuth failed: " + last_error)
+    return token
 
 
 @app.after_request
@@ -68,38 +70,37 @@ def chat():
         if not data or not isinstance(data.get("messages"), list):
             return jsonify(error="Invalid messages"), 400
 
-        for attempt in range(2):
-            token = get_token(key)
+        token = get_token(key)
 
-            response = requests.post(
-                CHAT_URL,
-                headers={
-                    "Content-Type": "application/json",
-                    "Accept": "application/json",
-                    "Authorization": "Bearer " + token,
-                },
-                json={
-                    "model": "GigaChat-2",
-                    "messages": data["messages"],
-                    "temperature": 0.7,
-                    "max_tokens": 1000,
-                },
-                verify=CERT_PATH,
-                timeout=60,
+        response = requests.post(
+            CHAT_URL,
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "Authorization": "Bearer " + token,
+                "User-Agent": "GigaChat-Web/1.0",
+            },
+            json={
+                "model": "GigaChat-2",
+                "messages": data["messages"],
+                "temperature": 0.7,
+                "max_tokens": 1000,
+            },
+            verify=CERT_PATH,
+            timeout=60,
+        )
+
+        if not response.ok:
+            raise Exception(
+                f"GigaChat HTTP {response.status_code}: "
+                f"{response.text[:1000]}"
             )
 
-            if response.status_code == 401 and attempt == 0:
-                continue
+        result = response.json()
 
-            if not response.ok:
-    raise Exception(
-        f"GigaChat HTTP {response.status_code}: {response.text[:1000]}"
-    )
-            return jsonify(
-                reply=response.json()["choices"][0]["message"]["content"]
-            )
-
-        raise Exception("GigaChat authorization failed after retry")
+        return jsonify(
+            reply=result["choices"][0]["message"]["content"]
+        )
 
     except Exception as error:
         app.logger.exception("GigaChat error")
