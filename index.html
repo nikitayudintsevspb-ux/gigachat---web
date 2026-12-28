@@ -21,7 +21,10 @@
    <button type="button" role="menuitemradio" data-provider="gemini" aria-checked="false">Gemini</button>
   </div>
  </div>
- <button id="newChatButton" type="button">＋ <span data-i18n="newChat">Новый чат</span></button>
+ <div class="top-actions">
+  <button id="authOpenButton" type="button" class="auth-open-button">Войти</button>
+  <button id="newChatButton" type="button">＋ <span data-i18n="newChat">Новый чат</span></button>
+ </div>
 </header>
 <aside id="historyPanel" aria-label="История чатов">
  <section class="history-section"><b data-i18n="history">История чатов</b><div id="chatList"></div></section>
@@ -62,6 +65,33 @@
  </form>
  <small data-i18n="footer">Ответы создаются GigaChat</small>
 </footer>
-<script src="app.js"></script>
+
+<div id="authOverlay" class="auth-overlay" hidden>
+ <section class="auth-card" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+  <button id="authCloseButton" class="auth-close" type="button" aria-label="Закрыть">×</button>
+  <h2 id="authTitle">Аккаунт GigaChat</h2>
+  <p id="authDescription">Войди или создай аккаунт, чтобы хранить историю чатов.</p>
+  <form id="authForm">
+   <label>Email<input id="authEmail" type="email" autocomplete="email" required></label>
+   <label id="authPasswordLabel">Пароль<input id="authPassword" type="password" minlength="8" autocomplete="current-password" required></label>
+   <button id="authSubmit" type="submit">Войти</button>
+  </form>
+  <div class="auth-links">
+   <button id="authRegister" type="button">Создать аккаунт</button>
+   <button id="authForgot" type="button">Забыли пароль?</button>
+  </div>
+  <p id="authStatus" role="status"></p>
+ </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="auth.js"></script>
+<script>
+window.__authReady.then(function () {
+  var script = document.createElement("script");
+  script.src = "app.js";
+  document.body.appendChild(script);
+});
+</script>
 </body>
 </html>
