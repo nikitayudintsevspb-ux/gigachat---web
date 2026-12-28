@@ -91,7 +91,10 @@ def chat():
             if response.status_code == 401 and attempt == 0:
                 continue
 
-            response.raise_for_status()
+            if not response.ok:
+    raise Exception(
+        f"GigaChat HTTP {response.status_code}: {response.text[:1000]}"
+    )
             return jsonify(
                 reply=response.json()["choices"][0]["message"]["content"]
             )
